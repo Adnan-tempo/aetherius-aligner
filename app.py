@@ -10,8 +10,11 @@ Flow:
      and POSTs {table, id} here with the shared ALIGNER_TOKEN.
   2. This answers 202 at once and queues the job (one at a time: the model
      is memory-hungry and recordings run to an hour).
-  3. The worker reads the row, downloads the audio from the private
-     `content-audio` bucket, aligns, and writes `transcript_words` back.
+  3. The worker reads the row, downloads the recording -- a journey day's or
+     an episode's audio from the private `content-audio` bucket, or a Mantra
+     Challenge week's uploaded video from `content-video` -- aligns, and
+     writes `transcript_words` back. Whisper reads a video's sound track
+     through ffmpeg like any audio file.
 
 It refuses rather than guesses: if the aligner does not return exactly one
 time per written word, nothing is written and the app shows plain text --
@@ -46,8 +49,13 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 TOKEN = os.environ.get("ALIGNER_TOKEN", "")
 MODEL_NAME = os.environ.get("WHISPER_MODEL", "base")
-BUCKET = "content-audio"
-TABLES = {"journey_days", "teaching_episodes"}
+# Where each table keeps its recording: (column, bucket).
+SOURCES = {
+    "journey_days": ("audio_path", "content-audio"),
+    "teaching_episodes": ("audio_path", "content-audio"),
+    "challenge_weeks": ("video_path", "content-video"),
+}
+TABLES = set(SOURCES)
 
 app = FastAPI(title="Aetherius aligner")
 jobs: "queue.Queue[tuple[str, str]]" = queue.Queue()
@@ -121,25 +129,26 @@ def run(table: str, row_id: str) -> str:
             "Copy service_role (or a secret key, sb_secret_...) from Supabase -> "
             "Project Settings -> API Keys."
         )
+    column, bucket = SOURCES[table]
     with httpx.Client(timeout=600) as http:
         rows = checked(http.get(
             f"{SUPABASE_URL}/rest/v1/{table}",
-            params={"id": f"eq.{row_id}", "select": "id,audio_path,transcript"},
+            params={"id": f"eq.{row_id}", "select": f"id,{column},transcript"},
             headers=headers(),
         )).json()
         if not rows:
             return "no such row"
         row = rows[0]
         transcript = (row.get("transcript") or "").strip()
-        if not row.get("audio_path") or not transcript:
-            return "no audio or no transcript"
+        if not row.get(column) or not transcript:
+            return "no recording or no transcript"
 
-        path = urllib.parse.quote(row["audio_path"])
+        path = urllib.parse.quote(row[column])
         audio = checked(http.get(
-            f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{path}", headers=headers()
+            f"{SUPABASE_URL}/storage/v1/object/{bucket}/{path}", headers=headers()
         ))
 
-        suffix = Path(row["audio_path"]).suffix or ".mp3"
+        suffix = Path(row[column]).suffix or ".mp3"
         with tempfile.NamedTemporaryFile(suffix=suffix) as handle:
             handle.write(audio.content)
             handle.flush()

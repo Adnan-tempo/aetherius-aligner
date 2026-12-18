@@ -1,9 +1,9 @@
 """Align one recording and exit -- the GitHub Actions entry point.
 
-    python run_once.py <journey_days|teaching_episodes> <row id>
+    python run_once.py <journey_days|teaching_episodes|challenge_weeks> <row id>
 
 Same job as the server's worker (app.run): read the row, download the audio
-from Supabase storage, align, write `transcript_words` back. Needs
+(or a challenge week's video) from Supabase storage, align, write `transcript_words` back. Needs
 SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the environment.
 """
 

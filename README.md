@@ -38,7 +38,9 @@ minutes; private = 2,000 free minutes a month, about 600 recordings).
 
 ### Use
 
-Save an episode or day with audio and a transcript in the studio. To re-time
+Save an episode or day with audio and a transcript in the studio, or a Mantra
+Challenge week with an uploaded video and a transcript (the aligner hears the
+video's sound track). To re-time
 an existing one, open it and press Save, or run the workflow by hand from the
 repository's **Actions** tab (table + row id).
 
